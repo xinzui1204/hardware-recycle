@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}库存总览 - 硬件回收通{% endblock %}
+{% block page_title %}库存总览{% endblock %}
+
+{% block content %}
+<div class="px-2 pt-3">
+
+    <!-- 状态统计 -->
+    <div class="d-flex gap-2 mb-3 overflow-auto" style="white-space:nowrap;">
+        <button class="btn btn-sm btn-success rounded-pill active" onclick="filterStatus('')">全部</button>
+        <button class="btn btn-sm btn-outline-success rounded-pill" onclick="filterStatus('in_stock')">在库</button>
+        <button class="btn btn-sm btn-outline-primary rounded-pill" onclick="filterStatus('sold')">已售</button>
+        <button class="btn btn-sm btn-outline-danger rounded-pill" onclick="filterStatus('returned')">已退</button>
+    </div>
+
+    <!-- 搜索 -->
+    <div class="input-group mb-3">
+        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+        <input type="text" class="form-control border-start-0" id="search-keyword" placeholder="搜索条码、名称、规格...">
+    </div>
+
+    <!-- 列表 -->
+    <div id="inventory-list">
+        <div class="text-center text-muted py-5">加载中...</div>
+    </div>
+
+    <!-- 分页 -->
+    <nav class="d-flex justify-content-center mt-3">
+        <ul class="pagination pagination-sm" id="pagination"></ul>
+    </nav>
+
+</div>
+
+<style>
+.inv-card { border-radius:12px; border-left:4px solid #198754; }
+.inv-card.sold    { border-left-color: #0d6efd; }
+.inv-card.returned { border-left-color: #dc3545; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 1;
+let currentStatus = '';
+
+async function loadInventory(page) {
+    currentPage = page || 1;
+    const keyword = document.getElementById('search-keyword').value.trim();
+
+    let url = `/api/inventory?page=${currentPage}`;
+    if (currentStatus) url += `&status=${currentStatus}`;
+    if (keyword)      url += `&keyword=${encodeURIComponent(keyword)}`;
+
+    const res = await API.get(url);
+    const el  = document.getElementById('inventory-list');
+
+    if (res.success && res.data.length > 0) {
+        el.innerHTML = res.data.map(i => `
+            <div class="card inv-card ${i.status} mb-2 border-0 shadow-sm" onclick="traceItem('${i.barcode}')">
+                <div class="card-body py-2 px-3">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="fw-bold small">${i.item_name} ${i.spec ? '· '+i.spec : ''}</div>
+                            <div class="text-muted" style="font-size:11px;">
+                                ${i.barcode} ${i.original_sn ? '· SN:'+i.original_sn : ''}
+                            </div>
+                            <div class="mt-1">
+                                <span class="badge badge-status-${i.status}">${i.status==='in_stock'?'在库':i.status==='sold'?'已售':'已退'}</span>
+                                <span class="text-muted" style="font-size:11px;"> ${i.condition_grade} · ${i.recycler_name||''}</span>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <div class="fw-bold text-danger" style="font-size:14px;">¥${i.total_price||0}</div>
+                            <div class="text-muted" style="font-size:11px;">${i.category_name||''}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>`).join('');
+        renderPagination(res.total, res.page, res.per_page);
+    } else {
+        el.innerHTML = '<div class="text-center text-muted py-5">暂无库存记录</div>';
+        document.getElementById('pagination').innerHTML = '';
+    }
+}
+
+function renderPagination(total, page, perPage) {
+    const totalPages = Math.ceil(total / perPage);
+    if (totalPages <= 1) { document.getElementById('pagination').innerHTML = ''; return; }
+    let html = `<li class="page-item ${page<=1?'disabled':''}"><a class="page-link" href="#" onclick="loadInventory(1);return false;">首页</a></li>`;
+    html += `<li class="page-item ${page<=1?'disabled':''}"><a class="page-link" href="#" onclick="loadInventory(${page-1});return false;">‹</a></li>`;
+    const s = Math.max(1, page-2), e = Math.min(totalPages, page+2);
+    for (let i=s; i<=e; i++) {
+        html += `<li class="page-item ${i===page?'active':''}"><a class="page-link" href="#" onclick="loadInventory(${i});return false;">${i}</a></li>`;
+    }
+    html += `<li class="page-item ${page>=totalPages?'disabled':''}"><a class="page-link" href="#" onclick="loadInventory(${page+1});return false;">›</a></li>`;
+    html += `<li class="page-item ${page>=totalPages?'disabled':''}"><a class="page-link" href="#" onclick="loadInventory(${totalPages});return false;">末页</a></li>`;
+    document.getElementById('pagination').innerHTML = html;
+}
+
+function filterStatus(status) {
+    currentStatus = status;
+    document.querySelectorAll('.btn.rounded-pill').forEach(b => b.classList.remove('active','btn-success'));
+    document.querySelectorAll('.btn.rounded-pill').forEach(b => b.classList.add('btn-outline-success'));
+    event.target.classList.remove('btn-outline-success');
+    event.target.classList.add('active','btn-success');
+    loadInventory(1);
+}
+
+function traceItem(barcode) {
+    location.href = '/scan?barcode=' + encodeURIComponent(barcode);
+}
+
+let timer = null;
+document.getElementById('search-keyword').addEventListener('input', function() {
+    clearTimeout(timer);
+    timer = setTimeout(() => loadInventory(1), 400);
+});
+
+loadInventory(1);
+</script>
+{% endblock %}

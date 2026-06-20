@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}设置 - 硬件回收通{% endblock %}
+{% block page_title %}设置{% endblock %}
+
+{% block content %}
+<div class="px-2 pt-3">
+
+    <!-- 当前账号信息 -->
+    <div class="card border-0 mb-3">
+        <div class="card-header bg-white fw-bold small">账号信息</div>
+        <div class="card-body">
+            <div class="d-flex align-items-center mb-3">
+                <div class="rounded-circle bg-success d-flex align-items-center justify-content-center text-white fw-bold me-3" style="width:48px;height:48px;font-size:20px;" id="avatar-text">?</div>
+                <div>
+                    <div class="fw-bold" id="info-nickname">--</div>
+                    <div class="text-muted small" id="info-username">--</div>
+                    <span class="badge bg-success" id="info-role">--</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 修改密码 -->
+    <div class="card border-0 mb-3">
+        <div class="card-header bg-white fw-bold small">修改密码</div>
+        <div class="card-body">
+            <div id="pwd-alert" class="alert d-none" role="alert"></div>
+            <div class="mb-3">
+                <label class="form-label small fw-bold">原密码</label>
+                <input type="password" class="form-control" id="old-password" autocomplete="off">
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-bold">新密码</label>
+                <input type="password" class="form-control" id="new-password" autocomplete="off">
+                <div class="form-text small">至少4个字符</div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label small fw-bold">确认新密码</label>
+                <input type="password" class="form-control" id="confirm-password" autocomplete="off">
+            </div>
+            <button class="btn btn-warning w-100" id="btn-change-pwd">
+                <i class="bi bi-key me-2"></i>修改密码
+            </button>
+        </div>
+    </div>
+
+    <!-- 关于 -->
+    <div class="card border-0 mb-3">
+        <div class="card-header bg-white fw-bold small">关于</div>
+        <div class="card-body text-center py-4">
+            <div style="font-size:48px;">🖥️</div>
+            <h5 class="fw-bold text-success">硬件回收通</h5>
+            <div class="text-muted small">二手硬件回收管理系统 v1.0</div>
+            <div class="text-muted" style="font-size:11px;">支持入库、出库、扫码追溯</div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 加载用户信息
+async function loadUserInfo() {
+    const user = await User.getCurrent();
+    if (!user) return;
+
+    document.getElementById('info-nickname').textContent = user.nickname || user.username;
+    document.getElementById('info-username').textContent  = '@' + user.username;
+    document.getElementById('avatar-text').textContent     = (user.nickname || user.username).charAt(0).toUpperCase();
+    const roleLabel = user.role === 'superadmin' ? '超级管理员' : user.role === 'admin' ? '管理员' : '成员';
+    document.getElementById('info-role').textContent = roleLabel;
+}
+
+// 修改密码
+document.getElementById('btn-change-pwd').addEventListener('click', async function() {
+    const oldPwd = document.getElementById('old-password').value;
+    const newPwd = document.getElementById('new-password').value;
+    const confirm = document.getElementById('confirm-password').value;
+    const alert  = document.getElementById('pwd-alert');
+    const btn    = this;
+
+    if (!oldPwd) { showToast('请输入原密码', 'warning'); return; }
+    if (!newPwd || newPwd.length < 4) { showToast('新密码至少4个字符', 'warning'); return; }
+    if (newPwd !== confirm) { showToast('两次密码不一致', 'warning'); return; }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>修改中...';
+
+    const res = await API.post('/api/change-password', {
+        old_password: oldPwd,
+        new_password: newPwd
+    });
+
+    if (res.success) {
+        showToast('密码修改成功', 'success');
+        document.getElementById('old-password').value = '';
+        document.getElementById('new-password').value = '';
+        document.getElementById('confirm-password').value = '';
+    } else {
+        alert.textContent = res.error;
+        alert.className = 'alert alert-danger';
+        alert.classList.remove('d-none');
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-key me-2"></i>修改密码';
+});
+
+loadUserInfo();
+</script>
+{% endblock %}

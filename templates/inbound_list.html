@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}入库记录 - 硬件回收通{% endblock %}
+{% block page_title %}入库记录{% endblock %}
+
+{% block content %}
+<div class="px-2 pt-3">
+
+    <!-- 搜索栏 -->
+    <div class="input-group mb-3">
+        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+        <input type="text" class="form-control border-start-0" id="search-keyword" placeholder="搜索物品名称、条码、规格...">
+    </div>
+
+    <!-- 筛选 -->
+    <div class="d-flex gap-2 mb-3 overflow-auto" style="white-space:nowrap;">
+        <select class="form-select form-select-sm" id="filter-status" style="width:auto;">
+            <option value="">全部状态</option>
+            <option value="in_stock">在库</option>
+            <option value="sold">已售</option>
+            <option value="returned">已退</option>
+        </select>
+        <select class="form-select form-select-sm" id="filter-category" style="width:auto;">
+            <option value="">全部分类</option>
+        </select>
+    </div>
+
+    <!-- 列表 -->
+    <div id="inbound-list" class="card border-0">
+        <div class="text-center text-muted py-5">加载中...</div>
+    </div>
+
+    <!-- 分页 -->
+    <nav class="d-flex justify-content-center mt-3">
+        <ul class="pagination pagination-sm" id="pagination"></ul>
+    </nav>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 1;
+
+// 加载分类
+async function loadCategories() {
+    const res = await API.get('/api/categories');
+    if (res.success) {
+        document.getElementById('filter-category').innerHTML =
+            '<option value="">全部分类</option>' +
+            res.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    }
+}
+
+// 加载列表
+async function loadList(page) {
+    currentPage = page || 1;
+    const keyword    = document.getElementById('search-keyword').value.trim();
+    const status     = document.getElementById('filter-status').value;
+    const categoryId = document.getElementById('filter-category').value;
+
+    let url = `/api/inbound/list?page=${currentPage}`;
+    if (keyword)    url += `&keyword=${encodeURIComponent(keyword)}`;
+    if (status)     url += `&status=${status}`;
+    if (categoryId) url += `&category_id=${categoryId}`;
+
+    const res = await API.get(url);
+    const el  = document.getElementById('inbound-list');
+
+    if (res.success && res.data.length > 0) {
+        el.innerHTML = `<div class="list-group list-group-flush">` +
+            res.data.map(i => `
+                <div class="list-group-item py-2 px-3">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div style="flex:1;">
+                            <div class="fw-bold small">${i.item_name} ${i.spec ? '· <span class="text-muted">' + i.spec + '</span>' : ''}</div>
+                            <div class="text-muted" style="font-size:11px;">
+                                ${i.barcode}
+                                ${i.original_sn ? ' · SN:' + i.original_sn : ''}
+                                · ${i.recycler_name||''}
+                            </div>
+                            <div class="mt-1">
+                                <span class="badge badge-status-${i.status}">${i.status==='in_stock'?'在库':i.status==='sold'?'已售':'已退'}</span>
+                                <span class="text-muted" style="font-size:11px;"> ${i.condition_grade}成色</span>
+                            </div>
+                        </div>
+                        <div class="text-end" style="min-width:70px;">
+                            <div class="fw-bold text-danger" style="font-size:14px;">¥${i.total_price||0}</div>
+                            <div class="text-muted" style="font-size:11px;">${i.quantity}件</div>
+                        </div>
+                    </div>
+                </div>`).join('') +
+            `</div>`;
+        renderPagination(res.total, res.page, res.per_page);
+    } else {
+        el.innerHTML = '<div class="text-center text-muted py-5">暂无记录</div>';
+        document.getElementById('pagination').innerHTML = '';
+    }
+}
+
+function renderPagination(total, page, perPage) {
+    const totalPages = Math.ceil(total / perPage);
+    if (totalPages <= 1) { document.getElementById('pagination').innerHTML = ''; return; }
+
+    let html = `<li class="page-item ${page<=1?'disabled':''}"><a class="page-link" href="#" onclick="loadList(1);return false;">首页</a></li>`;
+    html += `<li class="page-item ${page<=1?'disabled':''}"><a class="page-link" href="#" onclick="loadList(${page-1});return false;">‹</a></li>`;
+
+    const start = Math.max(1, page - 2);
+    const end   = Math.min(totalPages, page + 2);
+    for (let i = start; i <= end; i++) {
+        html += `<li class="page-item ${i===page?'active':''}"><a class="page-link" href="#" onclick="loadList(${i});return false;">${i}</a></li>`;
+    }
+
+    html += `<li class="page-item ${page>=totalPages?'disabled':''}"><a class="page-link" href="#" onclick="loadList(${page+1});return false;">›</a></li>`;
+    html += `<li class="page-item ${page>=totalPages?'disabled':''}"><a class="page-link" href="#" onclick="loadList(${totalPages});return false;">末页</a></li>`;
+    document.getElementById('pagination').innerHTML = html;
+}
+
+// 搜索防抖
+let searchTimer = null;
+document.getElementById('search-keyword').addEventListener('input', function() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => loadList(1), 400);
+});
+document.getElementById('filter-status').addEventListener('change', () => loadList(1));
+document.getElementById('filter-category').addEventListener('change', () => loadList(1));
+
+loadCategories();
+loadList(1);
+</script>
+{% endblock %}

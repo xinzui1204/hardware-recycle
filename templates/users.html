@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}用户管理 - 硬件回收通{% endblock %}
+{% block page_title %}用户管理{% endblock %}
+
+{% block content %}
+<div class="px-2 pt-3">
+
+    <!-- 添加用户 -->
+    <div class="card border-0 mb-3">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-bold small">用户列表</span>
+            <button class="btn btn-success btn-sm" onclick="showAddUser()">
+                <i class="bi bi-person-plus me-1"></i>添加用户
+            </button>
+        </div>
+        <div class="card-body p-0">
+            <div id="users-list">
+                <div class="text-center text-muted py-4 small">加载中...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 添加/编辑用户弹窗 -->
+    <div class="modal fade" id="userModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="user-modal-title">添加用户</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="user-alert" class="alert d-none" role="alert"></div>
+                    <input type="hidden" id="edit-user-id">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">用户名 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="user-username" placeholder="2-20个字符">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">昵称</label>
+                        <input type="text" class="form-control" id="user-nickname" placeholder="显示名称">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">密码 <span class="text-danger">*</span></label>
+                        <input type="password" class="form-control" id="user-password" placeholder="至少4个字符">
+                        <div class="form-text small" id="password-hint">添加用户时必填</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">角色</label>
+                        <select class="form-select" id="user-role">
+                            <option value="member">普通成员</option>
+                            <option value="admin">管理员</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">权限分配</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="perm-inbound" value="inbound">
+                                <label class="form-check-label small" for="perm-inbound">回收入库</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="perm-outbound" value="outbound">
+                                <label class="form-check-label small" for="perm-outbound">销售出库</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="perm-return" value="return">
+                                <label class="form-check-label small" for="perm-return">退货处理</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="perm-view_reports" value="view_reports">
+                                <label class="form-check-label small" for="perm-view_reports">查看报表</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="perm-manage_users" value="manage_users">
+                                <label class="form-check-label small" for="perm-manage_users">用户管理</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="perm-manage_data" value="manage_data">
+                                <label class="form-check-label small" for="perm-manage_data">数据管理</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-success btn-sm" id="btn-save-user">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let userModal = null;
+
+// 加载用户列表
+async function loadUsers() {
+    const res = await API.get('/api/users');
+    const el  = document.getElementById('users-list');
+
+    if (res.success) {
+        el.innerHTML = `<div class="list-group list-group-flush">` +
+            res.users.map(u => {
+                const perms = (u.permissions || []).join('、') || '无';
+                const roleLabel = u.role === 'superadmin' ? '超级管理员' : u.role === 'admin' ? '管理员' : '成员';
+                const roleBadge = u.role === 'superadmin' ? 'bg-danger' : u.role === 'admin' ? 'bg-warning text-dark' : 'bg-secondary';
+
+                return `<div class="list-group-item py-2 px-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-bold small">${u.nickname || u.username} <span class="badge ${roleBadge}" style="font-size:10px;">${roleLabel}</span></div>
+                            <div class="text-muted" style="font-size:11px;">@${u.username} ${u.is_active ? '' : '· 已禁用'}</div>
+                            ${u.role !== 'superadmin' ? '<div class="text-muted" style="font-size:10px;">权限: '+perms+'</div>' : ''}
+                        </div>
+                        ${u.role !== 'superadmin' ? `<button class="btn btn-sm btn-outline-secondary" onclick="editUser(${u.id})">编辑</button>` : ''}
+                    </div>
+                </div>`;
+            }).join('') +
+            `</div>`;
+    }
+}
+
+// 显示添加用户
+function showAddUser() {
+    document.getElementById('user-modal-title').textContent = '添加用户';
+    document.getElementById('edit-user-id').value = '';
+    document.getElementById('user-username').value = '';
+    document.getElementById('user-nickname').value = '';
+    document.getElementById('user-password').value = '';
+    document.getElementById('user-password').required = true;
+    document.getElementById('password-hint').textContent = '添加用户时必填';
+    document.getElementById('user-role').value = 'member';
+    document.querySelectorAll('input[id^="perm-"]').forEach(cb => cb.checked = false);
+    document.getElementById('user-alert').classList.add('d-none');
+
+    userModal = new bootstrap.Modal(document.getElementById('userModal'));
+    userModal.show();
+}
+
+// 编辑用户
+async function editUser(userId) {
+    // 获取用户信息（从列表缓存）
+    const res = await API.get('/api/users');
+    if (!res.success) return;
+    const user = res.users.find(u => u.id === userId);
+    if (!user) return;
+
+    document.getElementById('user-modal-title').textContent = '编辑用户';
+    document.getElementById('edit-user-id').value = user.id;
+    document.getElementById('user-username').value = user.username;
+    document.getElementById('user-username').disabled = true;
+    document.getElementById('user-nickname').value = user.nickname || '';
+    document.getElementById('user-password').value = '';
+    document.getElementById('user-password').required = false;
+    document.getElementById('password-hint').textContent = '留空则不修改密码';
+    document.getElementById('user-role').value = user.role === 'superadmin' ? 'admin' : user.role;
+
+    document.querySelectorAll('input[id^="perm-"]').forEach(cb => cb.checked = false);
+    (user.permissions || []).forEach(p => {
+        const cb = document.getElementById('perm-' + p.replace('_','_'));
+        // 权限名映射
+        const permMap = {'inbound':'perm-inbound','outbound':'perm-outbound','return':'perm-return','view_reports':'perm-view_reports','manage_users':'perm-manage_users','manage_data':'perm-manage_data'};
+        if (permMap[p]) document.getElementById(permMap[p])?.setAttribute('checked', true);
+    });
+
+    userModal = new bootstrap.Modal(document.getElementById('userModal'));
+    userModal.show();
+}
+
+// 保存用户
+document.getElementById('btn-save-user').addEventListener('click', async function() {
+    const btn = this;
+    const editId = document.getElementById('edit-user-id').value;
+    const username = document.getElementById('user-username').value.trim();
+    const nickname = document.getElementById('user-nickname').value.trim();
+    const password = document.getElementById('user-password').value;
+    const role      = document.getElementById('user-role').value;
+
+    const permissions = [];
+    document.querySelectorAll('input[id^="perm-"]:checked').forEach(cb => permissions.push(cb.value));
+
+    if (!username) { showToast('请输入用户名', 'warning'); return; }
+
+    const data = { username, nickname, role, permissions };
+    if (password) data.password = password;
+
+    btn.disabled = true;
+
+    let res;
+    if (editId) {
+        res = await API.put('/api/users/' + editId, data);
+    } else {
+        if (!password) { showToast('请输入密码', 'warning'); btn.disabled = false; return; }
+        data.password = password;
+        res = await API.post('/api/users', data);
+    }
+
+    if (res.success) {
+        showToast(editId ? '更新成功' : '添加成功', 'success');
+        userModal.hide();
+        loadUsers();
+    } else {
+        document.getElementById('user-alert').textContent = res.error;
+        document.getElementById('user-alert').className = 'alert alert-danger';
+        document.getElementById('user-alert').classList.remove('d-none');
+    }
+    btn.disabled = false;
+});
+
+// 恢复用户名可编辑（新增时）
+document.getElementById('userModal').addEventListener('hidden.bs.modal', function() {
+    document.getElementById('user-username').disabled = false;
+});
+
+loadUsers();
+</script>
+{% endblock %}

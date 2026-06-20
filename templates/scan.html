@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}扫码追溯 - 硬件回收通{% endblock %}
+{% block page_title %}扫码追溯{% endblock %}
+
+{% block content %}
+<div class="px-2 pt-3">
+
+    <!-- 扫码区域 -->
+    <div class="card border-0 mb-3">
+        <div class="card-header bg-white fw-bold small">扫描条码追溯</div>
+        <div class="card-body text-center py-4">
+            <p class="text-muted small mb-3">扫描入库条码或原厂S/N，查看完整流转记录</p>
+            <button class="btn btn-success btn-lg px-5" onclick="startScanTrace()">
+                <i class="bi bi-qr-code-scan me-2"></i>点击扫码
+            </button>
+            <div class="mt-2">
+                <div class="input-group mt-2" style="max-width:300px;margin:0 auto;">
+                    <input type="text" class="form-control" id="manual-trace-barcode" placeholder="或手工输入条码/SN">
+                    <button class="btn btn-outline-success" onclick="manualTrace()">
+                        <i class="bi bi-search"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 扫码结果展示区 -->
+    <div id="trace-result" style="display:none;">
+
+        <!-- 物品基本信息 -->
+        <div class="card border-0 mb-3">
+            <div class="card-header bg-white fw-bold small">📦 物品信息</div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <div class="fw-bold" id="trace-item-name"></div>
+                        <div class="text-muted small" id="trace-spec"></div>
+                    </div>
+                    <span class="badge" id="trace-status-badge"></span>
+                </div>
+                <div class="row g-2 small">
+                    <div class="col-6">条码: <strong id="trace-barcode"></strong></div>
+                    <div class="col-6">S/N: <strong id="trace-sn"></strong></div>
+                    <div class="col-6">分类: <strong id="trace-category"></strong></div>
+                    <div class="col-6">成色: <strong id="trace-grade"></strong></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 回收信息 -->
+        <div class="trace-card">
+            <div class="trace-label">回收人</div>
+            <div class="trace-value" id="trace-recycler"></div>
+            <div class="trace-label mt-2">回收价格</div>
+            <div class="trace-value text-danger" id="trace-cost" style="font-size:18px;"></div>
+            <div class="trace-label mt-2">回收时间</div>
+            <div class="trace-value" id="trace-recycle-date"></div>
+        </div>
+
+        <!-- 销售记录 -->
+        <div class="card border-0 mb-3" id="trace-sales-card">
+            <div class="card-header bg-white fw-bold small">📤 销售记录</div>
+            <div class="card-body" id="trace-sales"></div>
+        </div>
+
+        <!-- 退货操作 -->
+        <div class="card border-0 mb-3" id="return-card" style="display:none;">
+            <div class="card-header bg-danger text-white fw-bold small">🔄 退货处理</div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">退货原因</label>
+                    <textarea class="form-control" id="return-reason" rows="2" placeholder="填写退货原因..."></textarea>
+                </div>
+                <button class="btn btn-danger w-100" id="btn-confirm-return">
+                    <i class="bi bi-arrow-return-left me-2"></i>确认退货
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 无结果提示 -->
+    <div id="trace-empty" class="text-center text-muted py-5" style="display:none;">
+        <i class="bi bi-emoji-frown" style="font-size:48px;"></i>
+        <div class="mt-2">未找到该条码的记录</div>
+    </div>
+
+    <!-- 扫码弹窗 -->
+    <div class="modal fade" id="scanModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">扫描条码</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <div id="scanner-area-trace" style="position:relative;height:280px;background:#000;border-radius:12px;"></div>
+                    <p class="text-muted mt-2 small">将条码对准扫描框</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/scanner.js"></script>
+<script>
+let currentOutboundId = null;
+
+// 扫码
+let traceScanModal = null;
+function startScanTrace() {
+    traceScanModal = new bootstrap.Modal(document.getElementById('scanModal'));
+    traceScanModal.show();
+
+    document.getElementById('scanModal').addEventListener('shown.bs.modal', function() {
+        Scanner.init('scanner-area-trace', function(code) {
+            Scanner.stop();
+            traceScanModal.hide();
+            document.getElementById('manual-trace-barcode').value = code;
+            doTrace(code);
+        });
+        Scanner.start();
+    }, { once: true });
+
+    document.getElementById('scanModal').addEventListener('hidden.bs.modal', function() {
+        Scanner.stop();
+    });
+}
+
+// 手工输入
+function manualTrace() {
+    const code = document.getElementById('manual-trace-barcode').value.trim();
+    if (!code) { showToast('请输入条码', 'warning'); return; }
+    doTrace(code);
+}
+
+// 执行追溯
+async function doTrace(barcode) {
+    const res = await API.get('/api/scan/' + encodeURIComponent(barcode));
+    document.getElementById('trace-result').style.display = 'none';
+    document.getElementById('trace-empty').style.display  = 'none';
+
+    if (!res.success) {
+        document.getElementById('trace-empty').style.display = 'block';
+        return;
+    }
+
+    const inbound = res.inbound;
+    const trace   = res.trace;
+
+    // 物品信息
+    document.getElementById('trace-item-name').textContent  = inbound.item_name;
+    document.getElementById('trace-spec').textContent        = inbound.spec || '';
+    document.getElementById('trace-barcode').textContent    = inbound.barcode;
+    document.getElementById('trace-sn').textContent         = inbound.original_sn || '无';
+    document.getElementById('trace-category').textContent   = trace.category || '--';
+    document.getElementById('trace-grade').textContent      = inbound.condition_grade || '--';
+
+    const statusBadge = document.getElementById('trace-status-badge');
+    statusBadge.textContent = trace.status === 'in_stock' ? '在库' : trace.status === 'sold' ? '已售' : '已退';
+    statusBadge.className   = 'badge badge-status-' + trace.status;
+
+    // 回收信息
+    document.getElementById('trace-recycler').textContent    = trace.recycler || '--';
+    document.getElementById('trace-cost').textContent         = '¥' + (trace.recycle_price || 0);
+    document.getElementById('trace-recycle-date').textContent = trace.recycle_date || '--';
+
+    // 销售记录
+    const salesDiv = document.getElementById('trace-sales');
+    if (trace.sales && trace.sales.length > 0) {
+        salesDiv.innerHTML = trace.sales.map((s, idx) => `
+            <div class="p-2 mb-2 ${s.is_returned ? 'bg-light text-muted' : 'bg-white'} rounded border" style="font-size:13px;">
+                <div class="fw-bold" style="font-size:14px;">第${idx+1}次销售</div>
+                <div>销售人: ${s.seller || '--'}</div>
+                <div>售价: <strong class="text-success">¥${s.sale_price || 0}</strong></div>
+                <div>买家: ${s.buyer || '--'}</div>
+                <div>销售日期: ${s.sale_date || '--'}</div>
+                ${s.is_returned ? '<div class="text-danger mt-1">⚠️ 已退货 | 原因: ' + (s.return_reason||'未填写') + '</div>' : ''}
+                ${!s.is_returned && trace.status==='sold' ? '<button class="btn btn-sm btn-outline-danger mt-2" onclick="showReturn('+res.outbounds[idx].id+')">退货</button>' : ''}
+            </div>`).join('');
+        document.getElementById('trace-sales-card').style.display = 'block';
+    } else {
+        salesDiv.innerHTML = '<div class="text-muted small">暂无销售记录</div>';
+    }
+
+    // 如果在库，隐藏退货卡片
+    if (trace.status === 'in_stock') {
+        document.getElementById('return-card').style.display = 'none';
+    }
+
+    document.getElementById('trace-result').style.display = 'block';
+    document.getElementById('trace-result').scrollIntoView({ behavior: 'smooth' });
+}
+
+// 显示退货表单
+function showReturn(outboundId) {
+    currentOutboundId = outboundId;
+    document.getElementById('return-card').style.display = 'block';
+    document.getElementById('return-reason').value = '';
+    document.getElementById('return-card').scrollIntoView({ behavior: 'smooth' });
+}
+
+// 确认退货
+document.getElementById('btn-confirm-return').addEventListener('click', async function() {
+    const reason = document.getElementById('return-reason').value.trim();
+    if (!reason) { showToast('请填写退货原因', 'warning'); return; }
+
+    const barcode = document.getElementById('trace-barcode').textContent;
+    const btn = this;
+    btn.disabled = true;
+
+    const res = await API.post('/api/return', {
+        barcode:     barcode,
+        outbound_id: currentOutboundId,
+        return_reason: reason
+    });
+
+    if (res.success) {
+        showToast('退货处理成功！', 'success');
+        // 刷新追溯
+        setTimeout(() => doTrace(barcode), 1000);
+    } else {
+        showToast(res.error || '退货失败', 'error');
+    }
+    btn.disabled = false;
+});
+
+// URL 参数自动追溯
+const params = new URLSearchParams(location.search);
+if (params.get('barcode')) {
+    document.getElementById('manual-trace-barcode').value = params.get('barcode');
+    doTrace(params.get('barcode'));
+}
+</script>
+{% endblock %}

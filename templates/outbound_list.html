@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}出库记录 - 硬件回收通{% endblock %}
+{% block page_title %}出库记录{% endblock %}
+
+{% block content %}
+<div class="px-2 pt-3">
+
+    <!-- 搜索栏 -->
+    <div class="input-group mb-3">
+        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+        <input type="text" class="form-control border-start-0" id="search-keyword" placeholder="搜索条码、买家...">
+    </div>
+
+    <!-- 筛选 -->
+    <div class="d-flex gap-2 mb-3">
+        <select class="form-select form-select-sm" id="filter-returned" style="width:auto;">
+            <option value="">全部</option>
+            <option value="0">正常</option>
+            <option value="1">已退货</option>
+        </select>
+    </div>
+
+    <!-- 列表 -->
+    <div id="outbound-list" class="card border-0">
+        <div class="text-center text-muted py-5">加载中...</div>
+    </div>
+
+    <!-- 分页 -->
+    <nav class="d-flex justify-content-center mt-3">
+        <ul class="pagination pagination-sm" id="pagination"></ul>
+    </nav>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 1;
+
+async function loadList(page) {
+    currentPage = page || 1;
+    const keyword  = document.getElementById('search-keyword').value.trim();
+    const returned = document.getElementById('filter-returned').value;
+
+    let url = `/api/outbound/list?page=${currentPage}`;
+    if (keyword)  url += `&keyword=${encodeURIComponent(keyword)}`;
+    if (returned) url += `&is_returned=${returned}`;
+
+    const res = await API.get(url);
+    const el  = document.getElementById('outbound-list');
+
+    if (res.success && res.data.length > 0) {
+        el.innerHTML = `<div class="list-group list-group-flush">` +
+            res.data.map(o => `
+                <div class="list-group-item py-2 px-3 ${o.is_returned ? 'bg-light' : ''}">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div style="flex:1;">
+                            <div class="fw-bold small">
+                                ${o.is_returned ? '<span class="text-danger">【已退】</span> ' : ''}
+                                ${o.item_name||'未知物品'} ${o.spec ? '· <span class="text-muted">'+o.spec+'</span>' : ''}
+                            </div>
+                            <div class="text-muted" style="font-size:11px;">
+                                条码: ${o.barcode}
+                                ${o.original_sn ? ' · SN:'+o.original_sn : ''}
+                            </div>
+                            <div class="d-flex gap-3 mt-1" style="font-size:12px;">
+                                <span>卖家: ${o.seller_name||'--'}</span>
+                                <span>买家: ${o.buyer||'未记录'}</span>
+                                <span>${o.sale_date||''}</span>
+                            </div>
+                            ${o.is_returned ? `<div class="text-danger" style="font-size:11px;">退货原因: ${o.return_reason||'未填写'} · ${o.return_date||''}</div>` : ''}
+                        </div>
+                        <div class="text-end" style="min-width:80px;">
+                            <div class="fw-bold ${o.is_returned ? 'text-muted text-decoration-line-through' : 'text-success'}" style="font-size:15px;">
+                                ¥${o.sale_price||0}
+                            </div>
+                            <div class="text-muted" style="font-size:10px;">
+                                成本: ¥${o.cost_total||0}
+                            </div>
+                            <div class="${(o.sale_price||0)-(o.cost_total||0) >= 0 ? 'text-success' : 'text-danger'}" style="font-size:11px;">
+                                利润: ¥${((o.sale_price||0)-(o.cost_total||0)).toFixed(0)}
+                            </div>
+                        </div>
+                    </div>
+                </div>`).join('') +
+            `</div>`;
+        renderPagination(res.total, res.page, res.per_page);
+    } else {
+        el.innerHTML = '<div class="text-center text-muted py-5">暂无出库记录</div>';
+        document.getElementById('pagination').innerHTML = '';
+    }
+}
+
+function renderPagination(total, page, perPage) {
+    const totalPages = Math.ceil(total / perPage);
+    if (totalPages <= 1) { document.getElementById('pagination').innerHTML = ''; return; }
+    let html = `<li class="page-item ${page<=1?'disabled':''}"><a class="page-link" href="#" onclick="loadList(1);return false;">首页</a></li>`;
+    html += `<li class="page-item ${page<=1?'disabled':''}"><a class="page-link" href="#" onclick="loadList(${page-1});return false;">‹</a></li>`;
+    const s = Math.max(1, page-2), e = Math.min(totalPages, page+2);
+    for (let i=s; i<=e; i++) {
+        html += `<li class="page-item ${i===page?'active':''}"><a class="page-link" href="#" onclick="loadList(${i});return false;">${i}</a></li>`;
+    }
+    html += `<li class="page-item ${page>=totalPages?'disabled':''}"><a class="page-link" href="#" onclick="loadList(${page+1});return false;">›</a></li>`;
+    html += `<li class="page-item ${page>=totalPages?'disabled':''}"><a class="page-link" href="#" onclick="loadList(${totalPages});return false;">末页</a></li>`;
+    document.getElementById('pagination').innerHTML = html;
+}
+
+let timer = null;
+document.getElementById('search-keyword').addEventListener('input', function() {
+    clearTimeout(timer);
+    timer = setTimeout(() => loadList(1), 400);
+});
+document.getElementById('filter-returned').addEventListener('change', () => loadList(1));
+
+loadList(1);
+</script>
+{% endblock %}

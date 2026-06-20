@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}工作台 - 硬件回收通{% endblock %}
+{% block page_title %}工作台{% endblock %}
+
+{% block content %}
+<div class="px-2 pt-3">
+
+    <!-- 欢迎语 -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h5 class="fw-bold mb-0" id="greeting">Hi，</h5>
+            <small class="text-muted" id="today-date"></small>
+        </div>
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="stats-grid mb-3">
+        <div class="stat-box">
+            <div class="stat-label">在库库存</div>
+            <div class="stat-value" id="stat-stock">--</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">本月回收</div>
+            <div class="stat-value" id="stat-inbound">--</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">本月销售</div>
+            <div class="stat-value" id="stat-outbound">--</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">累计利润</div>
+            <div class="stat-value" id="stat-profit">--</div>
+        </div>
+    </div>
+
+    <!-- 快捷操作 -->
+    <div class="card border-0 mb-3">
+        <div class="card-header bg-white fw-bold small">快捷操作</div>
+        <div class="card-body py-2 px-3">
+            <div class="quick-actions">
+                <a href="/inbound" class="quick-action-btn">
+                    <div class="icon-circle" style="background:#d1e7dd;color:#146c43;"><i class="bi bi-box-arrow-in-down"></i></div>
+                    <small>回收入库</small>
+                </a>
+                <a href="/outbound" class="quick-action-btn">
+                    <div class="icon-circle" style="background:#cfe2ff;color:#0d6efd;"><i class="bi bi-box-arrow-up"></i></div>
+                    <small>销售出库</small>
+                </a>
+                <a href="/scan" class="quick-action-btn">
+                    <div class="icon-circle" style="background:#f8d7da;color:#dc3545;"><i class="bi bi-qr-code-scan"></i></div>
+                    <small>扫码追溯</small>
+                </a>
+                <a href="/inventory" class="quick-action-btn">
+                    <div class="icon-circle" style="background:#fff3cd;color:#ffc107;"><i class="bi bi-boxes"></i></div>
+                    <small>库存总览</small>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 最近入库 -->
+    <div class="card border-0 mb-3">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-bold small">最近入库</span>
+            <a href="/inbound/list" class="small text-success text-decoration-none">查看全部</a>
+        </div>
+        <div id="recent-inbound" class="list-group list-group-flush">
+            <div class="text-center text-muted py-4 small">加载中...</div>
+        </div>
+    </div>
+
+    <!-- 最近出库 -->
+    <div class="card border-0 mb-3">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <span class="fw-bold small">最近出库</span>
+            <a href="/outbound/list" class="small text-success text-decoration-none">查看全部</a>
+        </div>
+        <div id="recent-outbound" class="list-group list-group-flush">
+            <div class="text-center text-muted py-4 small">加载中...</div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 设置欢迎语
+const user = User.getCurrentSync();
+if (user) {
+    document.getElementById('greeting').textContent = 'Hi，' + (user.nickname || user.username);
+}
+document.getElementById('today-date').textContent = new Date().toLocaleDateString('zh-CN', {year:'numeric',month:'long',day:'numeric',weekday:'short'});
+
+// 加载统计
+async function loadStats() {
+    const res = await API.get('/api/stats');
+    if (res.success) {
+        const s = res.stats;
+        document.getElementById('stat-stock').textContent = s.total_stock + ' 件';
+        document.getElementById('stat-inbound').textContent = s.month_inbound_count + ' 件';
+        document.getElementById('stat-outbound').textContent = s.month_outbound_count + ' 件';
+        document.getElementById('stat-profit').textContent = '¥' + s.total_profit.toFixed(0);
+    }
+}
+
+// 加载最近入库
+async function loadRecentInbound() {
+    const res = await API.get('/api/inbound/list?page=1&per_page=5');
+    const el  = document.getElementById('recent-inbound');
+    if (res.success && res.data.length > 0) {
+        el.innerHTML = res.data.map(i => `
+            <a href="#" class="list-group-item list-group-item-action py-2 px-3" onclick="viewInbound('${i.barcode}')">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="fw-bold small">${i.item_name} ${i.spec ? '· '+i.spec : ''}</div>
+                        <div class="text-muted" style="font-size:11px;">${i.barcode} · ${i.recycler_name||''}</div>
+                    </div>
+                    <span class="badge badge-status-${i.status}">${i.status==='in_stock'?'在库':i.status==='sold'?'已售':'已退'}</span>
+                </div>
+            </a>`).join('');
+    } else {
+        el.innerHTML = '<div class="text-center text-muted py-4 small">暂无入库记录</div>';
+    }
+}
+
+// 加载最近出库
+async function loadRecentOutbound() {
+    const res = await API.get('/api/outbound/list?page=1&per_page=5');
+    const el  = document.getElementById('recent-outbound');
+    if (res.success && res.data.length > 0) {
+        el.innerHTML = res.data.map(o => `
+            <div class="list-group-item py-2 px-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="fw-bold small">${o.item_name||''} ${o.spec ? '· '+o.spec : ''}</div>
+                        <div class="text-muted" style="font-size:11px;">${o.barcode} · ${o.seller_name||''} · ${o.is_returned?'<span class="text-danger">已退</span>':'买家:'+ (o.buyer||'未记录')}</div>
+                    </div>
+                    <span class="fw-bold text-success" style="font-size:14px;">¥${o.sale_price||0}</span>
+                </div>
+            </div>`).join('');
+    } else {
+        el.innerHTML = '<div class="text-center text-muted py-4 small">暂无出库记录</div>';
+    }
+}
+
+function viewInbound(barcode) {
+    location.href = '/scan?barcode=' + encodeURIComponent(barcode);
+}
+
+loadStats();
+loadRecentInbound();
+loadRecentOutbound();
+</script>
+{% endblock %}

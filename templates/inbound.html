@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% block title %}回收入库 - 硬件回收通{% endblock %}
+{% block page_title %}回收入库{% endblock %}
+
+{% block content %}
+<div class="px-2 pt-3">
+
+    <!-- 扫码快速入库 -->
+    <div class="card border-0 mb-3">
+        <div class="card-header bg-white fw-bold small">扫码快速入库</div>
+        <div class="card-body text-center py-4">
+            <p class="text-muted small mb-3">扫描硬盘/内存条上的原厂条码（S/N），系统自动生成内部管理条码</p>
+            <button class="btn btn-success btn-lg px-5" onclick="startScanInbound()">
+                <i class="bi bi-qr-code-scan me-2"></i>点击扫码
+            </button>
+            <div class="mt-2">
+                <small class="text-muted">或手工录入，请填写下方表单</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- 入库表单 -->
+    <div class="card border-0">
+        <div class="card-header bg-white fw-bold small">入库信息</div>
+        <div class="card-body">
+
+            <div id="inbound-alert" class="alert d-none" role="alert"></div>
+
+            <form id="inbound-form">
+                <!-- 原厂条码 -->
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">原厂条码/SN <span class="text-muted">(可选)</span></label>
+                    <input type="text" class="form-control" id="inb-original-sn" placeholder="扫描后自动填入，也可手动输入">
+                    <div class="form-text" style="font-size:11px;">如果有原厂条码，入库后退货扫码可直接追溯</div>
+                </div>
+
+                <!-- 物品名称 -->
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">物品名称 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="inb-item-name" placeholder="如：西部数据 1TB 硬盘" required>
+                </div>
+
+                <!-- 分类 -->
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">分类</label>
+                    <select class="form-select" id="inb-category">
+                        <option value="">请选择分类</option>
+                    </select>
+                </div>
+
+                <!-- 规格型号 -->
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">规格型号</label>
+                    <input type="text" class="form-control" id="inb-spec" placeholder="如：8GB DDR4 3200 / 1TB SATA3">
+                </div>
+
+                <!-- 成色 -->
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">成色评级</label>
+                    <div class="d-flex gap-2">
+                        <input type="radio" class="btn-check" name="condition" id="cond-a" value="A" autocomplete="off">
+                        <label class="btn btn-outline-success btn-sm" for="cond-a">A 极好</label>
+                        <input type="radio" class="btn-check" name="condition" id="cond-b" value="B" autocomplete="off" checked>
+                        <label class="btn btn-outline-success btn-sm" for="cond-b">B 良好</label>
+                        <input type="radio" class="btn-check" name="condition" id="cond-c" value="C" autocomplete="off">
+                        <label class="btn btn-outline-warning btn-sm" for="cond-c">C 一般</label>
+                        <input type="radio" class="btn-check" name="condition" id="cond-d" value="D" autocomplete="off">
+                        <label class="btn btn-outline-danger btn-sm" for="cond-d">D 较差</label>
+                    </div>
+                </div>
+
+                <!-- 数量 & 价格 -->
+                <div class="row g-2 mb-3">
+                    <div class="col-4">
+                        <label class="form-label small fw-bold">数量</label>
+                        <input type="number" class="form-control" id="inb-quantity" value="1" min="1">
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-bold">单价(元)</label>
+                        <input type="number" class="form-control" id="inb-unit-price" value="0" min="0" step="0.01">
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-bold">总价(元)</label>
+                        <input type="number" class="form-control" id="inb-total-price" value="0" min="0" step="0.01">
+                    </div>
+                </div>
+
+                <!-- 来源/卖家 -->
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">来源/卖家</label>
+                    <input type="text" class="form-control" id="inb-supplier" placeholder="如：张三电脑店">
+                </div>
+
+                <!-- 备注 -->
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">备注</label>
+                    <textarea class="form-control" id="inb-notes" rows="2" placeholder="其他说明"></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-success w-100 btn-lg">
+                    <i class="bi bi-check-circle me-2"></i>确认入库
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 扫码弹窗 -->
+    <div class="modal fade" id="scanModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">扫描原厂条码</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <div id="scanner-area" style="position:relative;height:280px;background:#000;border-radius:12px;"></div>
+                    <p class="text-muted mt-2 small">将条码对准扫描框</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/scanner.js"></script>
+<script>
+// 加载分类
+async function loadCategories() {
+    const res = await API.get('/api/categories');
+    if (res.success) {
+        const sel = document.getElementById('inb-category');
+        sel.innerHTML = '<option value="">请选择分类</option>' +
+            res.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    }
+}
+loadCategories();
+
+// 单价 × 数量 = 总价（自动计算）
+document.getElementById('inb-unit-price').addEventListener('input', calcTotal);
+document.getElementById('inb-quantity').addEventListener('input', calcTotal);
+function calcTotal() {
+    const unit  = parseFloat(document.getElementById('inb-unit-price').value) || 0;
+    const qty   = parseInt(document.getElementById('inb-quantity').value) || 1;
+    document.getElementById('inb-total-price').value = (unit * qty).toFixed(2);
+}
+
+// 扫码
+let scanModal = null;
+function startScanInbound() {
+    scanModal = new bootstrap.Modal(document.getElementById('scanModal'));
+    scanModal.show();
+
+    document.getElementById('scanModal').addEventListener('shown.bs.modal', function() {
+        Scanner.init('scanner-area', function(code) {
+            // 扫码成功
+            document.getElementById('inb-original-sn').value = code;
+            Scanner.stop();
+            scanModal.hide();
+            showToast('已识别条码: ' + code, 'success');
+        });
+        Scanner.start();
+    }, { once: true });
+
+    document.getElementById('scanModal').addEventListener('hidden.bs.modal', function() {
+        Scanner.stop();
+    });
+}
+
+// 提交入库
+document.getElementById('inbound-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const btn   = this.querySelector('button[type=submit]');
+    const alert = document.getElementById('inbound-alert');
+
+    const data = {
+        original_sn:     document.getElementById('inb-original-sn').value.trim(),
+        item_name:       document.getElementById('inb-item-name').value.trim(),
+        category_id:     document.getElementById('inb-category').value || null,
+        spec:            document.getElementById('inb-spec').value.trim(),
+        condition_grade: document.querySelector('input[name="condition"]:checked')?.value || 'B',
+        quantity:        parseInt(document.getElementById('inb-quantity').value) || 1,
+        unit_price:      parseFloat(document.getElementById('inb-unit-price').value) || 0,
+        total_price:     parseFloat(document.getElementById('inb-total-price').value) || 0,
+        supplier:        document.getElementById('inb-supplier').value.trim(),
+        notes:           document.getElementById('inb-notes').value.trim()
+    };
+
+    if (!data.item_name) {
+        alert.textContent = '请输入物品名称';
+        alert.className = 'alert alert-danger';
+        return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>入库中...';
+
+    const res = await API.post('/api/inbound', data);
+    if (res.success) {
+        showToast('入库成功！条码: ' + res.barcode, 'success');
+        // 清空表单
+        document.getElementById('inbound-form').reset();
+        document.getElementById('cond-b').checked = true;
+        document.getElementById('inb-quantity').value = 1;
+        document.getElementById('inb-unit-price').value = 0;
+        document.getElementById('inb-total-price').value = 0;
+    } else {
+        alert.textContent = res.error;
+        alert.className = 'alert alert-danger';
+        alert.classList.remove('d-none');
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-check-circle me-2"></i>确认入库';
+});
+
+// 自动填充原厂SN参数（从URL）
+const params = new URLSearchParams(location.search);
+if (params.get('sn')) {
+    document.getElementById('inb-original-sn').value = params.get('sn');
+}
+</script>
+{% endblock %}

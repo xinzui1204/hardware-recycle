@@ -1,0 +1,222 @@
+/* ============================================================
+   硬件回收通 - 自定义样式
+   手机端优化，适配 PWA 全屏体验
+   ============================================================ */
+
+/* --- 全局 --- */
+:root {
+    --nav-height: 60px;
+    --primary-green: #198754;
+    --green-dark: #146c43;
+}
+
+body {
+    padding-bottom: calc(var(--nav-height) + 10px);
+    font-size: 14px;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* --- 状态标签 --- */
+.badge-status-in_stock { background-color: #198754; }
+.badge-status-sold     { background-color: #0d6efd; }
+.badge-status-returned { background-color: #dc3545; }
+
+/* --- 卡片 --- */
+.card { border-radius: 12px; border: none; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+.card-header { border-radius: 12px 12px 0 0 !important; font-weight: 600; }
+.stat-card  { border-left: 4px solid var(--primary-green); }
+
+/* --- 表单 --- */
+.form-control, .form-select {
+    border-radius: 10px;
+    font-size: 15px;
+    padding: 10px 14px;
+}
+.form-control:focus, .form-select:focus {
+    border-color: var(--primary-green);
+    box-shadow: 0 0 0 0.2rem rgba(25,135,84,0.25);
+}
+
+/* --- 按钮 --- */
+.btn-success { border-radius: 10px; }
+.btn-lg { padding: 12px 24px; font-size: 16px; }
+
+/* ========== 底部导航栏 ========== */
+.bottom-nav {
+    height: var(--nav-height);
+    box-shadow: 0 -2px 10px rgba(0,0,0,0.08);
+    z-index: 1030;
+}
+
+.nav-link-bottom {
+    color: #6c757d !important;
+    text-decoration: none;
+    font-size: 12px;
+    min-width: 56px;
+    padding: 4px 8px !important;
+    border-radius: 8px;
+    transition: all 0.2s;
+}
+.nav-link-bottom i {
+    font-size: 20px;
+    line-height: 1;
+}
+.nav-link-bottom.active,
+.nav-link-bottom:hover {
+    color: var(--primary-green) !important;
+    background: rgba(25,135,84,0.08);
+}
+
+/* --- 扫码大按钮 --- */
+.nav-link-scan {
+    text-decoration: none;
+    color: #6c757d;
+    position: relative;
+    top: -12px;
+}
+.scan-btn-wrapper {
+    display: flex;
+    justify-content: center;
+}
+.scan-btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #198754, #146c43);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    box-shadow: 0 4px 12px rgba(25,135,84,0.4);
+    animation: scan-pulse 2s infinite;
+    transition: transform 0.2s;
+}
+.scan-btn:active { transform: scale(0.92); }
+
+@keyframes scan-pulse {
+    0%   { box-shadow: 0 4px 12px rgba(25,135,84,0.4); }
+    50%  { box-shadow: 0 4px 20px rgba(25,135,84,0.6); }
+    100% { box-shadow: 0 4px 12px rgba(25,135,84,0.4); }
+}
+
+/* ========== 扫码页面 ========== */
+#scanner-area {
+    width: 100%;
+    max-width: 400px;
+    margin: 0 auto;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #000;
+}
+#scanner-area video, #scanner-area canvas {
+    width: 100% !important;
+    border-radius: 16px;
+}
+.scan-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    border: 2px solid rgba(25,135,84,0.6);
+    border-radius: 16px;
+    pointer-events: none;
+}
+.scan-line {
+    position: absolute;
+    left: 10%; right: 10%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #198754, transparent);
+    animation: scan-move 2s linear infinite;
+}
+@keyframes scan-move {
+    0%   { top: 10%; }
+    100% { top: 90%; }
+}
+
+/* ========== 列表页 ========== */
+.list-item {
+    padding: 12px 16px;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.list-item:hover, .list-item:active {
+    background: #f8f9fa;
+}
+.list-item:last-child { border-bottom: none; }
+
+/* ========== 统计卡片 ========== */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+.stat-box {
+    background: white;
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+}
+.stat-box .stat-value {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--primary-green);
+}
+.stat-box .stat-label {
+    font-size: 12px;
+    color: #6c757d;
+}
+
+/* ========== 工作台快捷入口 ========== */
+.quick-actions {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    text-align: center;
+}
+.quick-action-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 4px;
+    border-radius: 12px;
+    text-decoration: none;
+    color: #333;
+    transition: background 0.15s;
+}
+.quick-action-btn:active { background: #f0f0f0; }
+.quick-action-btn .icon-circle {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    margin-bottom: 6px;
+}
+.quick-action-btn small { font-size: 11px; }
+
+/* ========== 退货追溯结果 ========== */
+.trace-card {
+    border-left: 4px solid var(--primary-green);
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    background: #f8fff9;
+    border-radius: 0 12px 12px 0;
+}
+.trace-label { font-size: 12px; color: #6c757d; }
+.trace-value { font-size: 15px; font-weight: 600; }
+
+/* ========== Toast ========== */
+.toast {
+    border-radius: 10px;
+    font-size: 14px;
+}
+
+/* ========== 响应式微调 ========== */
+@media (max-width: 360px) {
+    .nav-link-bottom small { font-size: 10px; }
+    .nav-link-bottom i    { font-size: 17px; }
+    .scan-btn             { width: 46px; height: 46px; font-size: 20px; }
+    body                  { font-size: 13px; }
+}
